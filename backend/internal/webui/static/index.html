@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#FCF9F4" />
+  <title>ELIRA — Meet with intention</title>
+  <meta name="description" content="ELIRA is a verified, intentional dating community. Seven considered introductions a day." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="#discover">ELIRA</a>
+      <nav class="nav" id="main-nav" hidden>
+        <button data-route="discover" class="nav-link">Discover</button>
+        <button data-route="connections" class="nav-link">Connections</button>
+        <button data-route="membership" class="nav-link">Membership</button>
+        <button data-route="safety" class="nav-link">Safety</button>
+        <button data-route="settings" class="nav-link">Settings</button>
+      </nav>
+      <div class="header-actions">
+        <span class="header-note" id="header-note">A calmer way to meet.</span>
+        <button class="btn btn-quiet" id="signout-btn" hidden>Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app">
+    <section id="auth-view" class="auth-wrap">
+      <div class="auth-card">
+        <p class="eyebrow">Verified · Intentional · Lagos & beyond</p>
+        <h1 class="display">A calmer way<br/>to meet.</h1>
+        <p class="lede">Seven considered introductions each day. Verified members. No endless swiping — just space to notice someone.</p>
+
+        <div class="segmented" role="tablist" aria-label="Sign in or create account">
+          <button class="seg active" data-auth="login" role="tab">Sign in</button>
+          <button class="seg" data-auth="register" role="tab">Create account</button>
+        </div>
+
+        <form id="auth-form" class="stack" novalidate>
+          <label class="field">
+            <span>Email</span>
+            <input type="email" name="email" autocomplete="email" placeholder="you@example.com" required />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input type="password" name="password" autocomplete="current-password" placeholder="At least 10 characters" minlength="10" required />
+          </label>
+          <label class="field" id="birthdate-field" hidden>
+            <span>Birthdate</span>
+            <input type="date" name="birthdate" />
+            <em>You must be 18 or older to join.</em>
+          </label>
+          <p class="form-error" id="auth-error" hidden></p>
+          <button class="btn btn-primary btn-block" type="submit" id="auth-submit">Sign in</button>
+        </form>
+
+        <button type="button" class="btn btn-quiet btn-block" id="demo-login" style="margin-top:10px">Enter the demo account</button>
+        <p class="fineprint" style="margin-top:10px">Demo: demo.viewer@elira.dev � demo-password-123 (seeded in local development).</p>
+        <p class="fineprint">By continuing you agree to our Terms and Privacy Policy. Every member is verified to keep this space safe.</p>
+      </div>
+
+      <aside class="auth-art" aria-hidden="true">
+        <div class="art-card">
+          <div class="art-photo"></div>
+          <div class="art-meta">
+            <span class="pill pill-olive">Verified</span>
+            <h2 class="serif">“A Sunday tradition I cherish…”</h2>
+            <p>Architecture · Natural wine · Philosophy</p>
+          </div>
+        </div>
+        <div class="art-note">
+          <strong>48-hour momentum</strong>
+          <span>Mutual interest opens a window to write — not to collect matches.</span>
+        </div>
+      </aside>
+    </section>
+
+    <section id="app-view" hidden>
+      <div class="profile-banner" id="profile-banner" hidden>
+        <div>
+          <strong>Finish your profile to appear in Discover.</strong>
+          <span>Members meet the real you — name, a few honest lines, and a photo.</span>
+        </div>
+        <button class="btn btn-primary" id="banner-profile-btn">Complete profile</button>
+      </div>
+
+      <section class="route" id="route-discover" hidden>
+        <div class="route-head">
+          <div>
+            <p class="eyebrow">Today’s introductions</p>
+            <h1 class="display-sm">Discover</h1>
+            <p class="muted">Seven curated members · refreshed each evening</p>
+          </div>
+          <div class="filters">
+            <label class="filter">
+              <span>Within <b id="radius-label">25 km</b></span>
+              <input type="range" id="radius" min="1" max="100" value="25" />
+            </label>
+            <label class="check">
+              <input type="checkbox" id="verified-only" />
+              <span>Verified only</span>
+            </label>
+            <button class="btn btn-quiet" id="refresh-discovery">Refresh</button>
+          </div>
+        </div>
+        <div id="discovery-grid" class="discovery-grid" aria-live="polite"></div>
+        <div id="discovery-empty" class="empty" hidden>
+          <div class="empty-mark">◈</div>
+          <h2 class="serif">That is today’s set</h2>
+          <p>We introduce a small number of considered matches each day. Widen your filters, or add demo members to explore the flow.</p>
+          <div class="empty-actions">
+            <button class="btn btn-quiet" id="widen-filters">Widen filters</button>
+            <button class="btn btn-primary" id="seed-btn">Add demo members</button>
+          </div>
+          <p class="fineprint" id="seed-hint">Demo members are for local development only.</p>
+        </div>
+      </section>
+
+      <section class="route" id="route-connections" hidden>
+        <div class="route-head">
+          <div>
+            <p class="eyebrow">System of record</p>
+            <h1 class="display-sm">Connections</h1>
+            <p class="muted">Matches open a 48-hour window. Write before it closes.</p>
+          </div>
+          <input class="search" id="connection-search" placeholder="Search connections" />
+        </div>
+        <div class="connections-layout">
+          <div>
+            <h2 class="section-title">Intentional momentum</h2>
+            <div id="matches-rail" class="matches-rail"></div>
+          </div>
+          <div>
+            <h2 class="section-title">Conversations</h2>
+            <div id="conversation-list" class="conversation-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="route" id="route-membership" hidden>
+        <div class="route-head">
+          <div>
+            <p class="eyebrow">Membership</p>
+            <h1 class="display-sm">Choose how you show up</h1>
+            <p class="muted">Membership funds human safety review and verification.</p>
+          </div>
+          <div class="segmented small" id="currency-toggle">
+            <button class="seg active" data-currency="USD">USD $</button>
+            <button class="seg" data-currency="NGN">NGN ₦</button>
+          </div>
+        </div>
+        <div class="membership-status" id="membership-status" hidden></div>
+        <div class="tiers" id="tiers"></div>
+        <div class="membership-foot">
+          <button class="btn btn-quiet" id="restore-btn">Restore purchases</button>
+          <p class="fineprint">iOS and Android purchases are handled by Apple or Google. Card payments in Nigeria are processed by Paystack. Prices re-validate on the server before any charge.</p>
+        </div>
+      </section>
+
+      <section class="route" id="route-safety" hidden>
+        <div class="route-head">
+          <div>
+            <p class="eyebrow">Trust & safety</p>
+            <h1 class="display-sm">Safety centre</h1>
+            <p class="muted">Severe reports are reviewed within one hour. Harassment within four. Standard reports within 24.</p>
+          </div>
+        </div>
+        <div class="safety-layout">
+          <div class="safety-standards">
+            <h2 class="section-title">Community standards</h2>
+            <ul class="standards">
+              <li><strong>Respect is the floor.</strong> No harassment, hate speech, or pressure after a no.</li>
+              <li><strong>Be the person in your photos.</strong> Impersonation and stolen images are removed.</li>
+              <li><strong>No solicitation.</strong> No scams, spam, or requests for money.</li>
+              <li><strong>Consent applies offline too.</strong> Report real-world harm so we can act and preserve evidence.</li>
+            </ul>
+            <p class="fineprint">If you are in immediate danger, contact local emergency services first.</p>
+            <h2 class="section-title">Blocked members</h2>
+            <div id="blocked-list" class="blocked-list"></div>
+          </div>
+          <form class="report-card" id="report-form">
+            <h2 class="section-title">Report a member</h2>
+            <label class="field">
+              <span>Member</span>
+              <select id="report-target" required></select>
+            </label>
+            <label class="field">
+              <span>Reason</span>
+              <select id="report-reason">
+                <option value="harassment">Harassment or disrespect</option>
+                <option value="impersonation">Impersonation or fake profile</option>
+                <option value="solicitation">Scam or solicitation</option>
+                <option value="inappropriate">Inappropriate content</option>
+                <option value="threat">Threat or exploitation</option>
+                <option value="other">Something else</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Context for the reviewer</span>
+              <textarea id="report-notes" rows="4" maxlength="1000" placeholder="What happened, and what would help us understand it?"></textarea>
+            </label>
+            <label class="check" id="evidence-row" hidden>
+              <input type="checkbox" id="report-evidence" checked />
+              <span>Preserve the last 10 messages as encrypted evidence</span>
+            </label>
+            <button class="btn btn-primary btn-block" type="submit">Submit report and unmatch</button>
+            <button class="btn btn-quiet btn-block" type="button" id="block-only">Block without reporting</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="route" id="route-settings" hidden>
+        <div class="route-head">
+          <div>
+            <p class="eyebrow">Your account</p>
+            <h1 class="display-sm">Profile & privacy</h1>
+            <p class="muted">You control visibility, precision, and what leaves this device.</p>
+          </div>
+        </div>
+        <div class="settings-layout">
+          <form class="settings-card" id="profile-form">
+            <h2 class="section-title">Profile</h2>
+            <label class="field"><span>First name</span><input id="p-name" required minlength="2" maxlength="64" /></label>
+            <div class="two">
+              <label class="field"><span>I identify as</span>
+                <select id="p-gender">
+                  <option value="woman">Woman</option>
+                  <option value="man">Man</option>
+                  <option value="non_binary">Non-binary</option>
+                </select>
+              </label>
+              <label class="field"><span>I am here for</span>
+                <select id="p-intent">
+                  <option value="long_term">A long-term partnership</option>
+                  <option value="friendship">Genuine friendship</option>
+                  <option value="short_term">Something casual</option>
+                </select>
+              </label>
+            </div>
+            <div class="two">
+              <label class="field"><span>City</span><input id="p-city" /></label>
+              <label class="field"><span>Latitude</span><input id="p-lat" type="number" step="0.0001" /></label>
+            </div>
+            <label class="field"><span>Longitude</span><input id="p-lng" type="number" step="0.0001" /></label>
+            <label class="field"><span>About you</span><textarea id="p-bio" rows="4" maxlength="1000"></textarea></label>
+            <label class="field"><span>Interests (comma separated)</span><input id="p-interests" placeholder="Architecture, Natural wine, Philosophy" /></label>
+            <label class="field"><span>Photo URL</span><input id="p-photo" placeholder="https://…" /></label>
+            <label class="field"><span>Or upload a photo</span><input type="file" id="p-photo-file" accept="image/jpeg,image/png" /><em>JPEG or PNG, at least 200x200, up to 8MB. Uploading fills the photo URL.</em></label>
+            <button class="btn btn-primary btn-block" type="submit">Save profile</button>
+          </form>
+
+          <div class="settings-column">
+            <div class="settings-card">
+              <h2 class="section-title">Trust</h2>
+              <p class="muted small" id="verification-status">Not verified</p>
+              <button class="btn btn-quiet btn-block" id="verify-btn">Start verification</button>
+              <p class="fineprint">Liveness and government ID are reviewed by our safety team. Documents are never shown publicly.</p>
+            </div>
+            <div class="settings-card">
+              <h2 class="section-title">Visibility</h2>
+              <label class="check spread">
+                <span><strong>Ghost mode</strong><em>Hide online status and presence</em></span>
+                <input type="checkbox" id="ghost-toggle" />
+              </label>
+              <label class="field"><span>Location precision</span>
+                <select id="precision-select">
+                  <option value="city">City only — approximate distance</option>
+                  <option value="exact">Exact distance in km</option>
+                </select>
+              </label>
+            </div>
+            <div class="settings-card">
+              <h2 class="section-title">Your data</h2>
+              <button class="btn btn-quiet btn-block" id="export-btn">Download my data</button>
+              <button class="btn btn-quiet btn-block" id="pause-btn">Pause profile</button>
+              <button class="btn btn-danger btn-block" id="delete-btn">Delete account</button>
+              <p class="fineprint">Deletion hides you immediately and permanently removes content after a 30-day cooling-off period. Payment records are retained for seven years.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="profile-modal" hidden>
+    <div class="modal profile-modal" role="dialog" aria-modal="true">
+      <button class="modal-close" data-close="profile-modal">×</button>
+      <div id="profile-modal-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="match-modal" hidden>
+    <div class="modal match-modal" role="dialog" aria-modal="true">
+      <p class="eyebrow">A mutual spark</p>
+      <div class="match-avatars" id="match-avatars"></div>
+      <h2 class="display-sm" id="match-title">You match</h2>
+      <p class="muted" id="match-sub">You both value the same things. You have 48 hours to write the first note.</p>
+      <div class="icebreaker">
+        <span class="pill">Icebreaker of the day</span>
+        <p class="serif">“What is a small ritual that makes your week feel like yours?”</p>
+      </div>
+      <button class="btn btn-primary btn-block" id="match-chat">Send a note</button>
+      <button class="btn btn-quiet btn-block" data-close="match-modal">Keep discovering</button>
+    </div>
+  </div>
+
+  <div class="chat-panel" id="chat-panel" hidden>
+    <div class="chat-head">
+      <button class="btn btn-quiet" id="chat-back">←</button>
+      <img class="avatar" id="chat-avatar" alt="" />
+      <div class="chat-who">
+        <strong id="chat-name">Connection</strong>
+        <span class="muted small" id="chat-status">Verified member</span>
+      </div>
+      <button class="btn btn-quiet" id="chat-safety">Safety</button>
+    </div>
+    <div class="chat-messages" id="chat-messages"></div>
+    <form class="chat-composer" id="chat-form">
+      <textarea id="chat-input" rows="1" maxlength="4000" placeholder="Write with intention…"></textarea>
+      <button class="btn btn-primary" type="submit" id="chat-send">Send</button>
+    </form>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

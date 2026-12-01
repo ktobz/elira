@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --header-height: 68px;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(184, 88, 39, 0.05), transparent 60%),
+    radial-gradient(900px 500px at -10% 20%, rgba(94, 109, 85, 0.05), transparent 55%),
+    #fcfbf9;
+}
+
+::selection {
+  background: rgba(184, 88, 39, 0.18);
+  color: #1a1816;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #ddd8d1 transparent;
+}
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #ddd8d1; border-radius: 999px; }
+
+@layer components {
+  .glass {
+    @apply bg-white/85 backdrop-blur-xl;
+  }
+  .hairline {
+    @apply border border-surface-border;
+  }
+  .editorial {
+    @apply font-serif tracking-[-0.02em];
+  }
+  .eyebrow {
+    @apply text-[10px] font-semibold uppercase tracking-[0.18em] text-obsidian-muted;
+  }
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-white px-3 py-1 text-[11px] font-medium text-obsidian-muted;
+  }
+  .pill-olive {
+    @apply border-olive-border bg-olive-light text-olive;
+  }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .focus-ring {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  }
+  .card-hairline {
+    @apply border border-surface-border bg-white shadow-luxury;
+  }
+}
+
+@keyframes pulseBar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.025;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+
+input[type="range"] {
+  accent-color: #b85827;
+}

@@ -1,0 +1,1305 @@
+openapi: 3.1.0
+info:
+  title: ELIRA API
+  version: 1.0.0
+  description: |
+    Intentional, verified dating. All endpoints are under `/v1` except health,
+    metrics and the web client. Access tokens are short lived JWTs; refresh tokens
+    are opaque, hashed at rest, bound to the device (`X-Device-ID`) and rotated on use.
+
+    Errors use a single envelope:
+    ```json
+    { "error": { "code": "validation", "message": "human readable", "request_id": "…" } }
+    ```
+servers:
+  - url: http://localhost:8080
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Profile
+  - name: Discovery
+  - name: Messaging
+  - name: Safety
+  - name: Verification
+  - name: Payments
+  - name: Account
+  - name: Media
+  - name: Notifications
+  - name: Admin
+
+paths:
+  /healthz:
+    get:
+      security: []
+      summary: Liveness and database readiness
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string }
+        "503":
+          description: Database unavailable
+  /metrics:
+    get:
+      security: []
+      summary: Prometheus text exposition
+      responses:
+        "200":
+          description: Metrics
+          content:
+            text/plain: { schema: { type: string } }
+
+  /v1/auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Create an account (18+)
+      parameters:
+        - $ref: "#/components/parameters/DeviceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, birthdate]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                birthdate: { type: string, format: date }
+                phone_number: { type: string }
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  tokens: { $ref: "#/components/schemas/Tokens" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Sign in
+      parameters:
+        - $ref: "#/components/parameters/DeviceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  tokens: { $ref: "#/components/schemas/Tokens" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Suspended or deleted account
+  /v1/auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate a refresh token
+      parameters:
+        - $ref: "#/components/parameters/DeviceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200":
+          description: Rotated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tokens: { $ref: "#/components/schemas/Tokens" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "204": { description: Revoked }
+  /v1/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change password and revoke all sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 10 }
+      responses:
+        "204": { description: Changed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/profile:
+    get:
+      tags: [Profile]
+      summary: Get the current member's profile
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profile: { $ref: "#/components/schemas/Profile" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [Profile]
+      summary: Create or replace the profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name, gender, intent]
+              properties:
+                display_name: { type: string, minLength: 2, maxLength: 64 }
+                gender: { type: string }
+                intent: { type: string, enum: [long_term, friendship, short_term] }
+                bio: { type: string, maxLength: 1000 }
+                city: { type: string }
+                language: { type: string, default: en }
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+                location_precision: { type: string, enum: [city, exact] }
+                interests: { type: array, maxItems: 20, items: { type: string } }
+                photo_urls: { type: array, maxItems: 12, items: { type: string, format: uri } }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profile: { $ref: "#/components/schemas/Profile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/profile/settings:
+    patch:
+      tags: [Profile]
+      summary: Update visibility settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ghost_mode: { type: boolean }
+                location_precision: { type: string, enum: [city, exact] }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profile: { $ref: "#/components/schemas/Profile" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/discovery:
+    get:
+      tags: [Discovery]
+      summary: Cursor-paginated discovery feed
+      parameters:
+        - name: radius_km
+          in: query
+          schema: { type: number, minimum: 0, maximum: 500 }
+        - name: min_age
+          in: query
+          schema: { type: integer, minimum: 18, maximum: 120 }
+        - name: max_age
+          in: query
+          schema: { type: integer, minimum: 18, maximum: 120 }
+        - name: intent
+          in: query
+          schema: { type: string }
+        - name: interests
+          in: query
+          description: Comma separated interests; profiles matching any interest are included.
+          schema: { type: string }
+        - name: verified
+          in: query
+          schema: { type: boolean }
+        - name: online
+          in: query
+          schema: { type: boolean }
+        - name: language
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 7, default: 7 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Page of members
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/DiscoveryCard" }
+                  next_cursor: { type: string }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/interactions:
+    post:
+      tags: [Discovery]
+      summary: Like, pass or super like (idempotent; mutual like creates match + conversation atomically)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_id, action, idempotency_key]
+              properties:
+                target_id: { type: string, format: uuid }
+                action: { type: string, enum: [like, pass, super_like] }
+                note: { type: string }
+                idempotency_key: { type: string, minLength: 8, maxLength: 64 }
+      responses:
+        "200":
+          description: Recorded (not a match, or replay)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InteractionResult" }
+        "201":
+          description: Mutual match created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InteractionResult" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/beeline:
+    get:
+      tags: [Discovery]
+      summary: Members who liked you and have not yet received a response
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Admirers, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Admirer" }
+                  count: { type: integer }
+  /v1/matches:
+    get:
+      tags: [Discovery]
+      summary: List active matches
+      responses:
+        "200":
+          description: Matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Match" }
+
+  /v1/conversations:
+    get:
+      tags: [Messaging]
+      summary: List conversations with unread counts
+      responses:
+        "200":
+          description: Conversations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Conversation" }
+  /v1/conversations/{id}/messages:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Messaging]
+      summary: Page backwards through history (ascending page)
+      parameters:
+        - name: before_seq
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Message" }
+                  next_cursor: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Messaging]
+      summary: Send a message (idempotent by client_msg_id; server assigns seq)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_msg_id]
+              properties:
+                client_msg_id: { type: string, minLength: 8, maxLength: 64 }
+                content_type: { type: string, enum: [text, voice, image], default: text }
+                body: { type: string, maxLength: 4000 }
+                media_url: { type: string }
+                media_duration_sec: { type: integer }
+      responses:
+        "201":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: "#/components/schemas/Message" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/conversations/{id}/read:
+    post:
+      tags: [Messaging]
+      summary: Mark messages read up to a sequence number
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [up_to_seq]
+              properties:
+                up_to_seq: { type: integer, minimum: 0 }
+      responses:
+        "204": { description: Marked }
+  /v1/messages/sync:
+    get:
+      tags: [Messaging]
+      summary: Reconnect reconciliation — every message after a sequence number, exactly once
+      parameters:
+        - name: conversation_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: after_seq
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: Delta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items: { $ref: "#/components/schemas/Message" }
+                  last_seq: { type: integer }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/messages/{id}:
+    delete:
+      tags: [Messaging]
+      summary: Tombstone the sender's own message
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Tombstoned }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/safety/report:
+    post:
+      tags: [Safety]
+      summary: Report a member; optionally preserve encrypted evidence; severs contact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reported_id, reason]
+              properties:
+                reported_id: { type: string, format: uuid }
+                reason: { type: string }
+                notes: { type: string }
+                include_evidence: { type: boolean, default: false }
+                conversation_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Report created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  report: { $ref: "#/components/schemas/Report" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/safety/block:
+    post:
+      tags: [Safety]
+      summary: Block a member and sever any match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { type: string, format: uuid }
+      responses:
+        "204": { description: Blocked }
+  /v1/safety/block/{id}:
+    delete:
+      tags: [Safety]
+      summary: Unblock a member
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Unblocked }
+  /v1/safety/blocked:
+    get:
+      tags: [Safety]
+      summary: List blocked members
+      responses:
+        "200":
+          description: Blocked members
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/BlockedUser" }
+
+  /v1/verification/submit:
+    post:
+      tags: [Verification]
+      summary: Submit liveness selfie and government ID object keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [selfie_key, id_doc_key]
+              properties:
+                selfie_key: { type: string }
+                id_doc_key: { type: string }
+      responses:
+        "202":
+          description: Queued for review
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission: { $ref: "#/components/schemas/VerificationSubmission" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/verification/status:
+    get:
+      tags: [Verification]
+      summary: Latest verification submission
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    oneOf:
+                      - { $ref: "#/components/schemas/VerificationSubmission" }
+                      - { type: "null" }
+
+  /v1/payments/checkout:
+    post:
+      tags: [Payments]
+      summary: Create a checkout; price is re-derived server-side and the request is idempotent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tier, currency, idempotency_key]
+              properties:
+                tier: { type: string, enum: [curated, preferred] }
+                currency: { type: string, enum: [USD, NGN] }
+                idempotency_key: { type: string, minLength: 8, maxLength: 64 }
+      responses:
+        "201":
+          description: Checkout created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutResult" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/payments/subscription:
+    get:
+      tags: [Payments]
+      summary: Active membership (null when Essential)
+      responses:
+        "200":
+          description: Membership
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription:
+                    oneOf:
+                      - { $ref: "#/components/schemas/Subscription" }
+                      - { type: "null" }
+  /v1/payments/cancel:
+    post:
+      tags: [Payments]
+      summary: Schedule cancellation at period end
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription: { $ref: "#/components/schemas/Subscription" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/payments/restore:
+    post:
+      tags: [Payments]
+      summary: Reconcile an Apple/Google receipt server-side (idempotent)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, receipt]
+              properties:
+                provider: { type: string, enum: [apple_iap, google_play, mock] }
+                receipt: { type: string }
+      responses:
+        "200":
+          description: Restored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription: { $ref: "#/components/schemas/Subscription" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/payments/webhook/{provider}:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Signed provider webhook; replays are inert
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [paystack, mock] }
+        - name: X-Paystack-Signature
+          in: header
+          schema: { type: string }
+          description: HMAC-SHA512 hex of the raw body
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event: { type: string }
+                data:
+                  type: object
+                  properties:
+                    id: {}
+                    reference: { type: string }
+                    status: { type: string }
+      responses:
+        "200":
+          description: Accepted (including duplicates)
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/account/export:
+    post:
+      tags: [Account]
+      summary: Queue a data export archive (48-hour expiry)
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  export: { $ref: "#/components/schemas/Export" }
+  /v1/account/exports:
+    get:
+      tags: [Account]
+      summary: List recent exports
+      responses:
+        "200":
+          description: Exports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Export" }
+  /v1/account/exports/{id}/download:
+    get:
+      tags: [Account]
+      summary: Download a ready, unexpired export archive (owner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: ZIP archive
+          content:
+            application/zip: { schema: { type: string, format: binary } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Export is still being prepared
+  /v1/account/pause:
+    post:
+      tags: [Account]
+      summary: Hide the profile without deleting data
+      responses:
+        "204": { description: Paused }
+  /v1/account/resume:
+    post:
+      tags: [Account]
+      summary: Reactivate the profile and cancel a pending deletion
+      responses:
+        "204": { description: Active }
+  /v1/account:
+    delete:
+      tags: [Account]
+      summary: Schedule deletion after a 30-day cooling-off period
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        "202": { description: Deletion scheduled }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/ws:
+    get:
+      tags: [Messaging]
+      summary: WebSocket for live delivery (token via query or Authorization header)
+      parameters:
+        - name: token
+          in: query
+          schema: { type: string }
+      responses:
+        "101": { description: Switching protocols }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/media:
+    post:
+      tags: [Media]
+      summary: Upload a profile photo (JPEG or PNG, ≥200×200, ≤8MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string, format: uri }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /media/{name}:
+    get:
+      tags: [Media]
+      security: []
+      summary: Serve an uploaded image
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Image bytes
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/media/voice:
+    post:
+      tags: [Media]
+      summary: Upload a voice note (WAV, MP3 or OGG, ≤12MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string, format: uri }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/settings/notifications:
+    get:
+      tags: [Notifications]
+      summary: Get notification preferences
+      responses:
+        "200":
+          description: Preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  preferences: { $ref: "#/components/schemas/NotificationPreferences" }
+    patch:
+      tags: [Notifications]
+      summary: Update quiet hours and channels (partial, merged)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quiet_hours:
+                  type: object
+                  properties:
+                    enabled: { type: boolean }
+                    start: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                    end: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                channels:
+                  type: object
+                  properties:
+                    push: { type: boolean }
+                    email: { type: boolean }
+                    sms: { type: boolean }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  preferences: { $ref: "#/components/schemas/NotificationPreferences" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/admin/reports:
+    get:
+      tags: [Admin]
+      security: []
+      summary: Moderation queue, severity-ordered (admin token)
+      parameters:
+        - $ref: "#/components/parameters/AdminToken"
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, reviewing, resolved, dismissed, all], default: pending }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminReport" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/admin/reports/{id}/decision:
+    post:
+      tags: [Admin]
+      security: []
+      summary: Decide a report; ban removes the member and severs matches immediately
+      parameters:
+        - $ref: "#/components/parameters/AdminToken"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [dismiss, warn, ban] }
+                reason: { type: string }
+      responses:
+        "200":
+          description: Decided
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  report: { $ref: "#/components/schemas/AdminReport" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/admin/verification/queue:
+    get:
+      tags: [Admin]
+      security: []
+      summary: Pending verification queue (admin token)
+      parameters:
+        - $ref: "#/components/parameters/AdminToken"
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200":
+          description: Queue
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/VerificationSubmission" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/admin/verification/{id}/decision:
+    post:
+      tags: [Admin]
+      security: []
+      summary: Approve or reject a verification (admin token)
+      parameters:
+        - $ref: "#/components/parameters/AdminToken"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve: { type: boolean }
+                reason: { type: string }
+      responses:
+        "200":
+          description: Decided
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission: { $ref: "#/components/schemas/VerificationSubmission" }
+  /v1/dev/seed:
+    post:
+      tags: [Admin]
+      security: []
+      summary: Seed demo members (development only)
+      parameters:
+        - $ref: "#/components/parameters/AdminToken"
+      responses:
+        "200":
+          description: Seeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  seeded: { type: integer }
+        "404":
+          description: Unavailable in production
+
+components:
+  parameters:
+    DeviceID:
+      name: X-Device-ID
+      in: header
+      required: true
+      schema: { type: string }
+      description: Stable per-install identifier; binds refresh tokens.
+    AdminToken:
+      name: X-Admin-Token
+      in: header
+      required: true
+      schema: { type: string }
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing, invalid or expired credentials
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Validation:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        phone_number: { type: string }
+        birthdate: { type: string, format: date }
+        is_verified: { type: boolean }
+        verification_tier: { type: string, enum: [none, photo, id] }
+        status: { type: string, enum: [active, paused, banned, deleted] }
+        created_at: { type: string, format: date-time }
+    Tokens:
+      type: object
+      properties:
+        access_token: { type: string }
+        access_expires_at: { type: string, format: date-time }
+        refresh_token: { type: string }
+        refresh_expires_at: { type: string, format: date-time }
+    Profile:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        gender: { type: string }
+        intent: { type: string }
+        bio: { type: string }
+        city: { type: string }
+        language: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        location_precision: { type: string, enum: [city, exact] }
+        ghost_mode: { type: boolean }
+        interests: { type: array, items: { type: string } }
+        photo_urls: { type: array, items: { type: string } }
+        updated_at: { type: string, format: date-time }
+    DiscoveryCard:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        age: { type: integer }
+        city: { type: string }
+        intent: { type: string }
+        bio: { type: string }
+        distance_km: { type: number }
+        verified: { type: boolean }
+        online: { type: boolean }
+        interests: { type: array, items: { type: string } }
+        photo_urls: { type: array, items: { type: string } }
+    InteractionResult:
+      type: object
+      properties:
+        interaction_id: { type: string, format: uuid }
+        status: { type: string, enum: [recorded, matched] }
+        matched: { type: boolean }
+        match_id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+    Match:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        other_user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        photo_url: { type: string }
+        matched_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        status: { type: string, enum: [active, converted, expired, unmatched] }
+        conversation_id: { type: string, format: uuid }
+    Conversation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        other_user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        photo_url: { type: string }
+        last_seq: { type: integer }
+        unread_count: { type: integer }
+        last_message: { type: string }
+        last_message_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        status: { type: string }
+    Message:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        sender_id: { type: string, format: uuid }
+        client_msg_id: { type: string }
+        seq: { type: integer }
+        content_type: { type: string, enum: [text, voice, image, system] }
+        body: { type: string }
+        media_url: { type: string }
+        media_duration_sec: { type: integer }
+        delivered_at: { type: string, format: date-time }
+        read_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    Report:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reporter_id: { type: string, format: uuid }
+        reported_id: { type: string, format: uuid }
+        reason: { type: string }
+        severity: { type: string, enum: [critical, high, normal] }
+        status: { type: string }
+        sla_deadline: { type: string, format: date-time }
+        evidence_included: { type: boolean }
+        created_at: { type: string, format: date-time }
+    BlockedUser:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        photo_url: { type: string }
+        blocked_at: { type: string, format: date-time }
+    VerificationSubmission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, approved, rejected] }
+        reason: { type: string }
+        confidence: { type: number }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time }
+    CheckoutResult:
+      type: object
+      properties:
+        payment:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            reference: { type: string }
+            tier: { type: string }
+            amount_minor: { type: integer }
+            currency: { type: string }
+            status: { type: string }
+            provider: { type: string }
+            authorization_url: { type: string }
+            created_at: { type: string, format: date-time }
+        authorization_url: { type: string }
+    Subscription:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tier: { type: string, enum: [essential, curated, preferred] }
+        status: { type: string, enum: [trialing, active, past_due, canceled, expired] }
+        provider: { type: string }
+        currency: { type: string }
+        price_minor: { type: integer }
+        current_period_end: { type: string, format: date-time }
+        cancel_at_period_end: { type: boolean }
+    Admirer:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        photo_url: { type: string }
+        city: { type: string }
+        intent: { type: string }
+        note: { type: string }
+        age: { type: integer }
+        verified: { type: boolean }
+        super_like: { type: boolean }
+        liked_at: { type: string, format: date-time }
+    NotificationPreferences:
+      type: object
+      properties:
+        quiet_hours:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            start: { type: string, example: "23:00" }
+            end: { type: string, example: "08:00" }
+        channels:
+          type: object
+          properties:
+            push: { type: boolean }
+            email: { type: boolean }
+            sms: { type: boolean }
+        updated_at: { type: string, format: date-time }
+    AdminReport:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reporter_id: { type: string, format: uuid }
+        reported_id: { type: string, format: uuid }
+        reporter_name: { type: string }
+        reported_name: { type: string }
+        reported_status: { type: string, enum: [active, paused, banned, deleted] }
+        reason: { type: string }
+        severity: { type: string, enum: [critical, high, normal] }
+        status: { type: string, enum: [pending, reviewing, resolved, dismissed] }
+        sla_deadline: { type: string, format: date-time }
+        evidence_included: { type: boolean }
+        decision: { type: string, enum: [dismiss, warn, ban] }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time }
+    Export:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, ready, expired] }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
