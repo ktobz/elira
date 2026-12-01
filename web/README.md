@@ -51,3 +51,26 @@ obsidian `#1A1816`, olive `#5E6D55`, prestige `#121110 / #C5A880`.
 `data/profiles.ts` holds the curated dossiers, beeline teasers, 24-hour matches,
 curated interest taxonomy and pricing. Replace it with API fetches to connect the
 Go backend (`/v1/discovery`, `/v1/conversations`, `/v1/media`).
+
+## Live backend
+
+The deck is a view over the Go API, not a mock:
+
+- `lib/backend.ts` � device id, token storage, silent refresh, discovery,
+  beeline, conversations, interactions.
+- `store/useSessionStore.ts` � sign in / demo sign in / sign out, session
+  bootstrap, refresh validation.
+- `store/useInboxStore.ts` � beeline count/list and unread counts.
+- `/messages` loads conversations, thread history, live WebSocket delivery,
+  reconnect sync and read receipts; optimistic sends can be retried.
+- `/discover` gates on session, then maps API cards to dossiers
+  (`lib/mapProfiles.ts`). Connect/pass call `/v1/interactions` with idempotency
+  keys; a mutual like raises the match toast with the 24-hour window.
+- `app/api/status/route.ts` � server-side probe of the Go `/healthz`.
+
+```powershell
+copy .env.local.example .env.local   # NEXT_PUBLIC_ELIRA_API=http://localhost:8080/v1
+```
+
+Demo credentials: `demo.viewer@elira.dev` / `demo-password-123`. If the API is
+down or unauthenticated, the app falls back to the curated dossiers and says so.

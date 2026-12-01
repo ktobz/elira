@@ -7,6 +7,8 @@ type Handlers = {
   onNextPhoto?: () => void;
   onOpenDossier?: () => void;
   onToggleNote?: () => void;
+  onConnect?: () => void;
+  onPass?: () => void;
 };
 
 function isTypingTarget(target: EventTarget | null) {
@@ -22,7 +24,7 @@ function isTypingTarget(target: EventTarget | null) {
  *
  * Actions live in the Zustand store; this hook only translates keys.
  */
-export function useSwipeKeyboard({ onNextPhoto, onOpenDossier, onToggleNote }: Handlers = {}) {
+export function useSwipeKeyboard({ onNextPhoto, onOpenDossier, onToggleNote, onConnect, onPass }: Handlers = {}) {
   const connect = useSwipeStore((s) => s.connect);
   const pass = useSwipeStore((s) => s.pass);
   const noteDraft = useSwipeStore((s) => s.noteDraft);
@@ -35,11 +37,13 @@ export function useSwipeKeyboard({ onNextPhoto, onOpenDossier, onToggleNote }: H
       switch (event.key) {
         case "ArrowRight":
           event.preventDefault();
-          connect(noteDraft);
+          if (onConnect) onConnect();
+          else connect(noteDraft);
           break;
         case "ArrowLeft":
           event.preventDefault();
-          pass();
+          if (onPass) onPass();
+          else pass();
           break;
         case " ":
           event.preventDefault();
@@ -60,5 +64,5 @@ export function useSwipeKeyboard({ onNextPhoto, onOpenDossier, onToggleNote }: H
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [connect, pass, noteDraft, onNextPhoto, onOpenDossier, onToggleNote]);
+  }, [connect, pass, noteDraft, onNextPhoto, onOpenDossier, onToggleNote, onConnect, onPass]);
 }

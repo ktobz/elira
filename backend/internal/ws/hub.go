@@ -34,6 +34,14 @@ type Hub struct {
 	mu      sync.RWMutex
 	clients map[uuid.UUID]map[*client]struct{}
 	pres    presence.Store
+	nodeID  string
+	bus     Bus
+}
+
+type fanoutEnvelope struct {
+	Origin string          `json:"origin"`
+	Users  []uuid.UUID     `json:"users"`
+	Event  json.RawMessage `json:"event"`
 }
 
 type client struct {
@@ -44,7 +52,27 @@ type client struct {
 }
 
 func NewHub(pres presence.Store) *Hub {
-	return &Hub{clients: make(map[uuid.UUID]map[*client]struct{}), pres: pres}
+	return &Hub{
+		clients: make(map[uuid.UUID]map[*client]struct{}),
+		pres:    pres,
+		nodeID:  uuid.NewString(),
+	}
+}
+
+// EnableFanout wires the hub to a shared bus so other nodes receive live
+// events. Local delivery still happens immediately; the bus is additive.
+func (h *Hub) EnableFanout(bus Bus) { h.bus = bus }
+
+// Start subscribes to the shared bus until ctx is cancelled.
+func (h *Hub) Start(ctx context.Context) {
+	if h.bus == nil {
+		return
+	}
+	go func() {
+		if err := h.bus.Subscribe(ctx, h.onBusEvent); err != nil && ctx.Err() == nil {
+			slog.Error("ws: fanout subscription ended", "err", err)
+		}
+	}()
 }
 
 var upgrader = websocket.Upgrader{
@@ -93,12 +121,30 @@ func (h *Hub) unregister(c *client) {
 	}
 }
 
-// Publish delivers an event to every live socket of the given users.
+// Publish delivers locally and, when fan-out is enabled, to every other node.
+// The origin node ignores its own bus echo to avoid double delivery. Clients
+// still reconcile gaps through /v1/messages/sync.
 func (h *Hub) Publish(userIDs []uuid.UUID, ev Event) {
 	raw, err := json.Marshal(ev)
 	if err != nil {
 		return
 	}
+	h.deliver(userIDs, raw)
+	if h.bus == nil || len(userIDs) == 0 {
+		return
+	}
+	envelope, err := json.Marshal(fanoutEnvelope{Origin: h.nodeID, Users: userIDs, Event: raw})
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := h.bus.Publish(ctx, envelope); err != nil {
+		slog.Warn("ws: fanout publish failed", "err", err, "type", ev.Type)
+	}
+}
+
+func (h *Hub) deliver(userIDs []uuid.UUID, raw []byte) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for _, id := range userIDs {
@@ -107,10 +153,21 @@ func (h *Hub) Publish(userIDs []uuid.UUID, ev Event) {
 			case c.send <- raw:
 			default:
 				// Slow consumer: drop. The client will recover via sync.
-				slog.Warn("ws: dropping event for slow consumer", "user_id", id, "type", ev.Type)
+				slog.Warn("ws: dropping event for slow consumer", "user_id", id)
 			}
 		}
 	}
+}
+
+func (h *Hub) onBusEvent(payload []byte) {
+	var envelope fanoutEnvelope
+	if err := json.Unmarshal(payload, &envelope); err != nil {
+		return
+	}
+	if envelope.Origin == h.nodeID || len(envelope.Users) == 0 {
+		return
+	}
+	h.deliver(envelope.Users, envelope.Event)
 }
 
 func (h *Hub) Connections() int {

@@ -29,6 +29,7 @@ type SwipeState = {
   superConnect: (note?: string) => void;
   undo: () => void;
   reset: () => void;
+  loadDeck: (next: Profile[]) => void;
   saveImpression: (profileId: string, text: string) => void;
 };
 
@@ -109,6 +110,12 @@ export const useSwipeStore = create<SwipeState>((set, get) => ({
   },
 
   reset: () => set(initial()),
+
+  loadDeck: (next) =>
+    set({
+      ...initial(),
+      deck: next.length ? [...next] : [...profiles],
+    }),
 
   saveImpression: (profileId, text) =>
     set((state) => ({

@@ -72,8 +72,9 @@
 
 - Single region; horizontal API nodes behind a load balancer; sticky sessions not
   required because live delivery is best-effort.
-- WebSocket fan-out is per node. Redis pub/sub is the next step for cross-node
-  live delivery; durability does not depend on it.
+- Live WebSocket fan-out uses Redis pub/sub (`elira:ws.events`): the origin
+  node delivers locally and ignores its own echo, other nodes deliver once.
+  Without Redis it is per-node only; durability still comes from sync.
 - Learned ranking is out of scope. Discovery is distance + activity + filters with
   a stable cursor. A learned ranker requires a feature store, model registry,
   shadow deployment and bias audit first.

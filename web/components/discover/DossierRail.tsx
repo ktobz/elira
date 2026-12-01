@@ -117,10 +117,15 @@ export function DossierRail() {
         <section className="rounded-2xl border border-surface-border bg-white p-5 shadow-luxury">
           <div className="flex items-center justify-between">
             <p className="eyebrow">Analog archives</p>
-            <span className="text-[10px] text-obsidian-light">Film · 2024</span>
+            <span className="text-[10px] text-obsidian-light">Personal archive</span>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            {profile.archives.map((src, i) => (
+          <div
+            className="mt-3 grid gap-2"
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(1, Math.min(3, profile.archives.length))}, minmax(0, 1fr))`,
+            }}
+          >
+            {profile.archives.slice(0, 3).map((src, i) => (
               <img
                 key={src}
                 src={src}

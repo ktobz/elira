@@ -119,7 +119,7 @@ export function SwipeCard({
             className="focus-ring pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/30 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-white backdrop-blur-md transition hover:bg-black/45"
           >
             <ShieldCheck size={12} className="text-white" />
-            Identity Vetted · {profile.neighborhood}
+            Identity Vetted
           </button>
           <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/25 px-2.5 py-1 text-[10px] text-white/80 backdrop-blur-md">
             <MapPin size={10} /> {profile.city}

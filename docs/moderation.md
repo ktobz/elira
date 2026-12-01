@@ -73,11 +73,11 @@ automation thresholds, or reduce growth — never to loosen review.
 ## Moderator API
 
 - `GET /v1/admin/reports?status=pending|reviewing|resolved|dismissed|all`
-  (header `X-Admin-Token`) returns reports ordered critical ? high ? normal, then
+  (header `X-Admin-Token`) returns reports ordered critical → high → normal, then
   by SLA deadline, with reporter/reported display names and whether encrypted
   evidence is attached.
 - `POST /v1/admin/reports/{id}/decision` with `{"action":"dismiss|warn|ban",
-  "reason":"�"}`. `ban` immediately revokes refresh tokens, hides the member from
+  "reason":"…"}`. `ban` immediately revokes refresh tokens, hides the member from
   discovery/matches/messaging, severs existing matches, and writes an audit row
   plus a `safety.report.decided` outbox event. A second decision returns 409.
 - Evidence ciphertext is never returned by these endpoints; reviewers open it

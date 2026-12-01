@@ -75,6 +75,7 @@ What the suite proves:
 | `TestVoiceNoteFlow` | WAV upload + byte serve, text rejection, voice message persisted and recovered by sync |
 | `TestAccountExportArchive` | real ZIP built from account/profile/messages/billing, 409 before ready, owner-only download, idempotent rebuild |
 | `TestMatchWindowIsTwentyFourHours` | match expiry is 24 hours from the mutual like |
+| `TestFanoutAcrossNodesWithoutDuplicates` | origin delivers locally once, remote node receives via the bus, origin ignores its own echo |
 | Unit tests | JWT rotation/expiry, price table, HMAC signatures, cursor codec, age math, severity mapping, AES-GCM evidence |
 
 Verified locally: `go build ./...`, `go vet ./...`, `go test ./...` all green
@@ -96,27 +97,40 @@ npm run start        # http://localhost:3000
 
 What is inside:
 
-- `app/page.tsx` — public landing page: hero with floating passion pills, curated
+- `app/page.tsx` â€” public landing page: hero with floating passion pills, curated
   interests grid, thoughtful-messaging pillars, ELIRA NOIR salons, pricing
   (Essential / Premium / Preferred), and an auto-rotating phone preview.
-- `app/discover/page.tsx` — three-column desktop experience: Beeline, pacing and
+- `app/discover/page.tsx` â€” three-column desktop experience: Beeline, pacing and
   24-hour reply timers on the left; the swipe deck in the centre; the full member
   dossier, resonance gauge, ritual prompt, voice reflection, archives and
-  impression field on the right.
-- `components/discover/SwipeCard.tsx` — Framer Motion drag physics: rotation
-  follows the pointer, Connect / Pass thresholds at ±120 px, stamped overlays,
+  impression field on the right. Loads `/v1/discovery`, `/v1/beeline` and
+  `/v1/matches` after demo/email sign-in.
+- `app/messages/page.tsx` â€” live conversations: thread list, history, optimistic
+  send with retry, WebSocket delivery, reconnect sync from the last sequence and
+  read receipts, all against the Go API.
+- `components/discover/SwipeCard.tsx` â€” Framer Motion drag physics: rotation
+  follows the pointer, Connect / Pass thresholds at Â±120 px, stamped overlays,
   photo progress segments and tappable photo zones.
-- `components/audio/VoiceNotePlayer.tsx` + `hooks/useVoicePlayer.ts` — real audio
+- `components/audio/VoiceNotePlayer.tsx` + `hooks/useVoicePlayer.ts` â€” real audio
   playback with animated waveform, scrubbing, elapsed time and page-wide
   mutual-exclusion (starting one note pauses another).
-- `store/useSwipeStore.ts` — Zustand deck state: `connect`, `pass`,
+- `store/useSwipeStore.ts` â€” Zustand deck state: `connect`, `pass`,
   `superConnect`, `undo`, pacing counters, notes, impressions.
-- `hooks/useSwipeKeyboard.ts` — desktop shortcuts: `?` pass, `?` connect,
+- `hooks/useSwipeKeyboard.ts` â€” desktop shortcuts: `?` pass, `?` connect,
   `Space` next photo, `?` dossier, `N` attach a note.
 
-The app renders from curated local dossiers (`data/profiles.ts`) so it can run
-without the API. Wiring it to the Go backend means replacing that module with a
-fetcher for `/v1/discovery` and mapping the dossier fields.
+The app is wired to the live Go backend:
+
+- `/discover` shows a sign-in gate, then loads `/v1/discovery` and `/v1/beeline`
+  with a device-bound session (demo login included).
+- Likes, passes and super likes call `/v1/interactions` with idempotency keys;
+  mutual likes surface the 24-hour first-note message.
+- Beeline counts and unread message counts in the header/left rail come from the
+  API. Local dossiers (`data/profiles.ts`) supply the editorial extras (role,
+  ritual, archives, audio) and act as an offline fallback.
+- `/api/status` is a server-side probe of `GET /healthz` on the Go API.
+- Set `NEXT_PUBLIC_ELIRA_API` (default `http://localhost:8080/v1`) and copy
+  `web/.env.local.example` to `web/.env.local` if needed.
 ## Web client
 
 Embedded in the Go binary (`backend/internal/webui/static`) and served at `/`:
@@ -213,12 +227,13 @@ latency is high, within the database's `max_connections` budget.
 
 ## Known limits (deliberately not hidden)
 
-- Live WebSocket fan-out is per node; cross-node delivery needs Redis pub/sub (the
-  next step). Durability does not depend on it â€” sync is the guarantee.
+- Live WebSocket fan-out uses Redis pub/sub (`elira:ws.events`) when `REDIS_URL`
+  is set; without Redis it degrades to per-node delivery. Durability never
+  depends on it - sync is the guarantee.
 - Paystack and store receipt verification are behind provider interfaces; the
   mock provider is what the suite exercises. Live keys are required to run them.
 - Media uploads are stored on local disk under `MEDIA_DIR`; production should swap the media service for object storage with signed URLs and EXIF stripping.
-- The Next.js luxury experience uses curated local dossiers; connecting it to `/v1/discovery` and the messaging/audio endpoints is the next integration step.
+- The Next.js experience is wired to discovery, beeline, matches, interactions and live messaging (text). Voice-note recording inside Next is not wired yet; playback is.
 - Ranking is distance + filters, not learned. A learned ranker requires a feature
   store, registry, shadow deployment and bias audit first.
 - NDPA organisational items (DPO, cross-border assessment) are marked open in

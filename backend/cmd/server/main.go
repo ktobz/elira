@@ -56,6 +56,7 @@ func main() {
 		os.Exit(1)
 	}
 
+	var hubBus ws.Bus
 	var limiter ratelimit.Limiter = ratelimit.NewMemory()
 	var presenceStore presence.Store = presence.NewMemory()
 	if cfg.RedisURL != "" {
@@ -70,6 +71,12 @@ func main() {
 			slog.Info("presence on redis")
 		} else {
 			slog.Warn("redis unavailable for presence; using in-memory", "err", err)
+		}
+		if bus, err := ws.NewRedisBus(ctx, cfg.RedisURL); err == nil {
+			hubBus = bus
+			slog.Info("websocket fan-out on redis")
+		} else {
+			slog.Warn("redis unavailable for websocket fan-out", "err", err)
 		}
 	}
 
@@ -89,6 +96,10 @@ func main() {
 
 	reg := metrics.New()
 	hub := ws.NewHub(presenceStore)
+	if hubBus != nil {
+		hub.EnableFanout(hubBus)
+		hub.Start(ctx)
+	}
 
 	deps := httpapi.Deps{
 		Cfg:          cfg,

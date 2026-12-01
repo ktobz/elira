@@ -301,7 +301,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: Tokens.spaceMd),
         Center(
-          child: Text('ELIRA · v1.0.0 · Made with intention',
+          child: Text('ELIRA',
               style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
         ),
       ],

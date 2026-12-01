@@ -3,7 +3,17 @@
 import Link from "next/link";
 import { ArrowRight, Heart, Lock } from "lucide-react";
 import { awaitingFirstWord, beelineCount, beelineTeasers } from "@/data/profiles";
+import { useInboxStore } from "@/store/useInboxStore";
+import { useSessionStore } from "@/store/useSessionStore";
 import { useSwipeStore } from "@/store/useSwipeStore";
+
+type Awaiting = {
+  id: string;
+  name: string;
+  photo: string;
+  hoursLeft: number;
+  totalHours: number;
+};
 
 function CountdownRing({ hoursLeft, totalHours }: { hoursLeft: number; totalHours: number }) {
   const radius = 21;
@@ -40,24 +50,49 @@ function CountdownRing({ hoursLeft, totalHours }: { hoursLeft: number; totalHour
 
 export function LeftRail() {
   const index = useSwipeStore((s) => s.index);
-  const reviewed = Math.min(index, beelineCount);
-  const pacing = Math.round((reviewed / beelineCount) * 100);
+  const deckLength = useSwipeStore((s) => s.deck.length);
+  const authenticated = useSessionStore((s) => s.authenticated);
+  const admirers = useInboxStore((s) => s.beeline);
+  const remoteCount = useInboxStore((s) => s.beelineCount);
+  const liveMatches = useInboxStore((s) => s.matches);
+
+  const count = authenticated ? remoteCount : beelineCount;
+  const teasers = authenticated
+    ? admirers.slice(0, 3).map((admirer) => admirer.photo_url).filter(Boolean)
+    : beelineTeasers;
+  const extra = Math.max(0, count - teasers.length);
+  const total = authenticated ? Math.max(deckLength, 1) : beelineCount;
+  const reviewed = Math.min(index, total);
+  const pacing = Math.round((reviewed / total) * 100);
+
+  const awaiting: Awaiting[] = authenticated
+    ? liveMatches.slice(0, 3).map((match) => ({
+        id: match.id,
+        name: match.display_name,
+        photo: match.photo_url,
+        hoursLeft: Math.max(
+          0,
+          Math.ceil((new Date(match.expires_at).getTime() - Date.now()) / 3600000),
+        ),
+        totalHours: 24,
+      }))
+    : awaitingFirstWord;
 
   return (
     <aside className="hidden space-y-5 lg:block">
-      <section className="rounded-2xl border border-surface-border bg-white p-5 shadow-luxury">
+      <section id="beeline" className="rounded-2xl border border-surface-border bg-white p-5 shadow-luxury">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-obsidian">
             <Lock size={13} className="text-terracotta" />
             Liked You
           </span>
           <span className="rounded-full bg-terracotta-light px-2 py-0.5 text-[11px] font-semibold tabular-nums text-terracotta">
-            {beelineCount}
+            {count}
           </span>
         </div>
 
         <div className="mt-4 flex items-center gap-2">
-          {beelineTeasers.map((src, i) => (
+          {teasers.map((src, i) => (
             <div key={src} className="relative">
               <img
                 src={src}
@@ -70,7 +105,13 @@ export function LeftRail() {
               </span>
             </div>
           ))}
-          <span className="ml-1 text-[11px] leading-tight text-obsidian-muted">+11 more consider you</span>
+          <span className="ml-1 text-[11px] leading-tight text-obsidian-muted">
+            {authenticated && count === 0
+              ? "No new admirers yet. Interest appears here as it arrives."
+              : extra > 0
+                ? `+${extra} more consider you`
+                : "Considered interest, revealed one at a time"}
+          </span>
         </div>
 
         <Link
@@ -93,7 +134,7 @@ export function LeftRail() {
           </span>
         </div>
         <p className="mt-3 font-serif text-[22px] leading-none text-obsidian">
-          {reviewed} of {beelineCount} <span className="text-sm font-normal text-obsidian-muted">reviewed</span>
+          {reviewed} of {total} <span className="text-sm font-normal text-obsidian-muted">reviewed</span>
         </p>
         <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-container">
           <div
@@ -110,23 +151,29 @@ export function LeftRail() {
         <p className="eyebrow">Awaiting first word</p>
         <p className="mt-1 text-[10px] text-obsidian-light">Mutual connects that expire in 24 hours.</p>
 
-        <ul className="mt-4 space-y-3">
-          {awaitingFirstWord.map((match) => (
-            <li key={match.id} className="flex items-center gap-3">
-              <div className="relative">
-                <img src={match.photo} alt={match.name} className="h-11 w-11 rounded-full object-cover" />
-                <span className="absolute -bottom-1 -right-1 rounded-full border-2 border-white bg-olive px-1 text-[8px] font-bold text-white">
-                  ✓
-                </span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-obsidian">{match.name}</p>
-                <p className="text-[10px] text-obsidian-light">Waiting for your first note</p>
-              </div>
-              <CountdownRing hoursLeft={match.hoursLeft} totalHours={match.totalHours} />
-            </li>
-          ))}
-        </ul>
+        {awaiting.length === 0 ? (
+          <p className="mt-4 text-[11px] leading-relaxed text-obsidian-muted">
+            No open windows. New matches appear here with a 24-hour timer.
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {awaiting.map((match) => (
+              <li key={match.id} className="flex items-center gap-3">
+                <div className="relative">
+                  <img src={match.photo} alt={match.name} className="h-11 w-11 rounded-full object-cover" />
+                  <span className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full border-2 border-white bg-olive text-[7px] font-bold text-white">
+                    ✓
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium text-obsidian">{match.name}</p>
+                  <p className="text-[10px] text-obsidian-light">Waiting for your first note</p>
+                </div>
+                <CountdownRing hoursLeft={match.hoursLeft} totalHours={match.totalHours} />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </aside>
   );

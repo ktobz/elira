@@ -5,7 +5,11 @@ import { ArrowRight, RotateCcw, Sparkles } from "lucide-react";
 import { ActionDock } from "@/components/discover/ActionDock";
 import { SwipeCard } from "@/components/discover/SwipeCard";
 import { useSwipeKeyboard } from "@/hooks/useSwipeKeyboard";
+import { interact, isUuid } from "@/lib/backend";
+import { useInboxStore } from "@/store/useInboxStore";
 import { useSwipeStore } from "@/store/useSwipeStore";
+import { useToastStore } from "@/store/useToastStore";
+import type { Profile } from "@/data/profiles";
 
 const suggestions = [
   "That Leica detail caught me.",
@@ -44,6 +48,56 @@ export function SwipeDeck() {
     setPhotoIndex((prev) => (prev + direction + current.photos.length) % current.photos.length);
   };
 
+  const syncInteraction = async (
+    profile: Profile,
+    action: "like" | "pass" | "super_like",
+    note?: string,
+  ) => {
+    if (!isUuid(profile.id)) return; // curated fallback deck, no remote identity
+    try {
+      const result = await interact(profile.id, action, note);
+      if (result.matched) {
+        useToastStore
+          .getState()
+          .show(
+            `It’s a match with ${profile.name}. Your 24-hour first-note window is open.`,
+            "match",
+          );
+        useInboxStore.getState().load();
+      }
+    } catch (error) {
+      useToastStore
+        .getState()
+        .show(
+          error instanceof Error ? error.message : "That action could not reach the API.",
+          "error",
+        );
+    }
+  };
+
+  const handleConnect = () => {
+    if (!current) return;
+    const profile = current;
+    const note = noteDraft;
+    connect(note);
+    void syncInteraction(profile, "like", note);
+  };
+
+  const handleSuper = () => {
+    if (!current) return;
+    const profile = current;
+    const note = noteDraft;
+    superConnect(note);
+    void syncInteraction(profile, "super_like", note);
+  };
+
+  const handlePass = () => {
+    if (!current) return;
+    const profile = current;
+    pass();
+    void syncInteraction(profile, "pass");
+  };
+
   const openDossier = () => {
     document.getElementById("dossier")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -52,6 +106,8 @@ export function SwipeDeck() {
     onNextPhoto: () => stepPhoto(1),
     onOpenDossier: openDossier,
     onToggleNote: () => setNoteOpen((open) => !open),
+    onConnect: handleConnect,
+    onPass: handlePass,
   });
 
   if (!current) {
@@ -116,8 +172,8 @@ export function SwipeDeck() {
           depth={0}
           photoIndex={photoIndex}
           onPhotoStep={stepPhoto}
-          onConnect={() => connect(noteDraft)}
-          onPass={pass}
+          onConnect={handleConnect}
+          onPass={handlePass}
           onOpenDossier={openDossier}
           note={noteDraft}
         />
@@ -153,9 +209,9 @@ export function SwipeDeck() {
 
       <ActionDock
         onRewind={undo}
-        onPass={pass}
-        onConnect={() => connect(noteDraft)}
-        onSuper={() => superConnect(noteDraft)}
+        onPass={handlePass}
+        onConnect={handleConnect}
+        onSuper={handleSuper}
         onNote={() => setNoteOpen((open) => !open)}
         noteOpen={noteOpen}
         canUndo={history.length > 0}
